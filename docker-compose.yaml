@@ -18,9 +18,26 @@ services:
       # Persist code-server (VS Code in the browser) state across container
       # recreations: VS Code server download cache and user extensions
       - code-server-data:/home/agent/.local/share/code-server
+      # Persist rootless Docker state across container recreations: images,
+      # layers and volumes of the agent's temporary test environments
+      - docker-data:/home/agent/.local/share/docker
+    # Needed for the rootless Docker daemon (ENABLE_DOCKER=1): the user
+    # namespace syscalls it relies on are blocked by the default profiles.
+    # This only relaxes the outer container; the inner containers stay
+    # rootless and unprivileged. Harmless when the feature is disabled.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+    # Optional, but recommended for rootless Docker: without /dev/fuse the
+    # inner daemon falls back to the slow "vfs" storage driver (the
+    # entrypoint prints a WARN). Uncomment if /dev/fuse exists on the host
+    # (check on the host: ls -l /dev/fuse).
+    # devices:
+    #   - /dev/fuse:/dev/fuse
     environment:
       - OPENCODE_PASSWORD=${OPENCODE_PASSWORD}
       - CODE_SERVER_PASSWORD=${CODE_SERVER_PASSWORD}
+      - ENABLE_DOCKER=${ENABLE_DOCKER}
       - WORMSOFT_API_KEY=${WORMSOFT_API_KEY}
       - POLZA_API_KEY=${POLZA_API_KEY}
       - CONTEXT7_API_KEY=${CONTEXT7_API_KEY}
@@ -40,3 +57,4 @@ volumes:
   opencode-data:
   opencode-workspace:
   code-server-data:
+  docker-data:
