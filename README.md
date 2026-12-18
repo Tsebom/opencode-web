@@ -31,7 +31,7 @@ These should be set in your `.env` file.
 
 ### Server Settings
 - `OPENCODE_PORT`: The host port where the Web UI / API is published (default: `4096`). The container always listens internally on port 4096.
-- `OPENCODE_PASSWORD`: The password for the Web UI and API. If not set, a random one will be generated and visible in `docker logs opencode-standalone`.
+- `OPENCODE_PASSWORD`: The password for the Web UI and API. Set it explicitly — if left empty, a random one is generated (visible in `docker logs opencode-standalone`), and the container healthcheck, which authenticates with the value from `.env`, will keep reporting `unhealthy`.
 
 ### Config File (`.opencode/opencode.jsonc`)
 The configuration file is mounted as **read-only**. To change settings:
@@ -90,7 +90,7 @@ sudo useradd -u 1050 -g agent -m agent
 ```
 
 **2. Set the ownership for the project folder:**
-Navigate to the `opencode-standalone-web` directory and run:
+Navigate to the `opencode-web` directory and run:
 ```bash
 sudo chown -R agent:agent .opencode
 ```
@@ -121,7 +121,9 @@ docker ps
 ```
 
 **Updating:**
+The image is built locally from this repository, so updating means pulling
+the new code and rebuilding:
 ```bash
-docker compose pull
-docker compose up -d
+git pull
+docker compose up -d --build
 ```

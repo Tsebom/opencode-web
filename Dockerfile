@@ -54,13 +54,9 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 USER agent
 WORKDIR /workspace
 
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # Exec form: no shell, no env interpolation. The container always listens on
-# 4096; the host-side port is configured via the ports mapping in
-# docker-compose.yaml (OPENCODE_PORT).
-CMD ["opencode", "serve", "--hostname", "0.0.0.0", "--port", "4096"]
-
-# Expose the fixed internal ports (host mapping is set in docker-compose)
+# 4096 (Web UI / API) and 8080 (code-server); the host-side ports are
+# configured via the ports mapping in docker-compose.yaml.
 EXPOSE 4096 8080
-
-
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["opencode", "serve", "--hostname", "0.0.0.0", "--port", "4096"]
