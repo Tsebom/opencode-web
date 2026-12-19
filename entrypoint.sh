@@ -115,6 +115,16 @@ if [ "${ENABLE_DOCKER}" = "1" ]; then
             else
                 echo "WARN: rootless Docker did not become ready in 20s - see /tmp/dockerd.log:"
                 echo "      docker exec opencode-standalone tail -n 50 /tmp/dockerd.log"
+                # Name the most common cause explicitly: host-side hardening
+                # (Ubuntu 24.04+) blocks uid_map writes for unprivileged user
+                # namespaces, which makes newuidmap fail with
+                # "Operation not permitted" (see README "Host requirements").
+                if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ]; then
+                    echo "      Cause detected: the host restricts unprivileged user namespaces"
+                    echo "      (kernel.apparmor_restrict_unprivileged_userns=1)."
+                    echo "      Fix on the host: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+                    echo "      Persist it: echo 'kernel.apparmor_restrict_unprivileged_userns=0' | sudo tee /etc/sysctl.d/99-rootless-docker.conf"
+                fi
             fi
         else
             echo "WARN: no subordinate UIDs/GIDs for the agent user in /etc/subuid, /etc/subgid."
