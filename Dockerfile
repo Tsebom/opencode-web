@@ -1,12 +1,28 @@
 FROM node:20-slim
 
-# Install OpenCode CLI, Playwright (browser automation for the agent),
-# code-server (VS Code in the browser) and curl for healthchecks
-# ca-certificates provides the system root CA bundle (/etc/ssl/certs)
-# so git/curl can verify TLS server certificates
+# Install OpenCode CLI, Playwright (browser automation for the agent)
+# and curl for healthchecks. ca-certificates provides the system root CA
+# bundle (/etc/ssl/certs) so git/curl can verify TLS server certificates
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl openssh-client git && \
     rm -rf /var/lib/apt/lists/* && \
-    npm install -g @opencode/cli playwright @playwright/mcp code-server
+    npm install -g @opencode/cli playwright @playwright/mcp
+
+# code-server (VS Code in the browser) from the official .deb release.
+# Not installed via npm: the npm package requires --unsafe-perm to run its
+# postinstall as root, and under Node 20 npm silently resolves an old
+# release whose postinstall refuses to run without that flag. The .deb is
+# self-contained: it bundles its own Node.js and prebuilt native modules,
+# so the base image Node version does not matter. The package has no
+# dependencies and no maintainer scripts, dpkg -i just unpacks
+# /usr/bin/code-server. Pinned version; bump the ARG to upgrade.
+# ($(...) command substitution stays for the shell; ${CODE_SERVER_VERSION}
+# is expanded by Docker from the ARG.)
+ARG CODE_SERVER_VERSION=4.151.0
+RUN curl -fsSL \
+        "https://github.com/coder/code-server/releases/download/v${CODE_SERVER_VERSION}/code-server_${CODE_SERVER_VERSION}_$(dpkg --print-architecture).deb" \
+        -o /tmp/code-server.deb && \
+    dpkg -i /tmp/code-server.deb && \
+    rm -f /tmp/code-server.deb
 
 # GitHub CLI (gh) from the official apt repository (Debian), see
 # https://cli.github.com/ - used by the agent for PRs, issues and API calls

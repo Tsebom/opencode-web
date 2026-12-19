@@ -133,10 +133,12 @@ fi
 # docker-compose.yaml (CODE_SERVER_PORT). State (VS Code server cache,
 # extensions) lives in the code-server-data named volume.
 start_code_server() {
-    code-server /workspace \
+    # New code-server releases dropped the --password CLI flag: the password
+    # must come from the $PASSWORD env var or the config file. Env is the
+    # container-local equivalent of the old flag.
+    PASSWORD="${CODE_SERVER_PASSWORD}" code-server /workspace \
         --bind-addr 0.0.0.0:8080 \
         --auth password \
-        --password "${CODE_SERVER_PASSWORD}" \
         --extensions-dir /home/agent/.local/share/code-server/extensions \
         > /tmp/code-server.log 2>&1
 }
