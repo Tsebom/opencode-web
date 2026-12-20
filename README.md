@@ -31,7 +31,7 @@ These should be set in your `.env` file.
 
 ### Server Settings
 - `OPENCODE_PORT`: The host port where the Web UI / API is published (default: `4096`). The container always listens internally on port 4096.
-- `OPENCODE_PASSWORD`: The password for the Web UI and API. Set it explicitly — if left empty, a random one is generated (visible in `docker logs opencode-standalone`), and the container healthcheck, which authenticates with the value from `.env`, will keep reporting `unhealthy`.
+- `OPENCODE_PASSWORD`: The password for the Web UI and API. If not set, a random one will be generated and visible in `docker logs opencode-standalone`.
 
 ### Config File (`.opencode/opencode.jsonc`)
 The configuration file is mounted as **read-only**. To change settings:
@@ -78,52 +78,6 @@ Notes:
   docker exec opencode-standalone tail -n 50 /tmp/code-server.log
   ```
 
-## 🐳 Docker inside the container (rootless)
-
-The agent can spin up temporary Docker environments for testing — `docker build`,
-`docker run`, `docker compose` — without touching the host Docker daemon.
-
-1. **Enable it**: set `ENABLE_DOCKER=1` in your `.env` and rebuild:
-   ```bash
-   docker compose up -d --build
-   ```
-2. **Verify** that the inner daemon works:
-   ```bash
-   docker exec -it opencode-standalone docker run --rm hello-world
-   ```
-
-### Host requirements
-
-The inner daemon runs **rootless** — as the non-root `agent` user, in a user
-namespace — so the host kernel must allow unprivileged user namespaces:
-
-- Debian and most distros: `cat /proc/sys/kernel/unprivileged_userns_clone` → `1`.
-- **Ubuntu 24.04+** additionally restricts unprivileged namespaces via AppArmor;
-  the simplest fix is:
-  ```bash
-  sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-  ```
-- The subordinate UID/GID ranges for the agent user are configured in the image
-  (`/etc/subuid`, `/etc/subgid`) — no host setup needed.
-
-### Notes
-
-- **Storage performance**: without `/dev/fuse` the inner Docker falls back to the
-  slow `vfs` storage driver (the entrypoint prints a WARN). If `/dev/fuse` exists
-  on the host, uncomment the `devices` line in `docker-compose.yaml`.
-- The daemon needs a few seconds to start after the container boots; the
-  entrypoint waits for readiness and reports the result in the logs.
-- Images, layers and volumes of the test environments live in the `docker-data`
-  named volume and persist across container recreations.
-- The compose file runs the container with `seccomp=unconfined` and
-  `apparmor=unconfined` — this is what allows the user-namespace-based inner
-  daemon; it does not make the inner containers privileged.
-- **Fallback for restrictive hosts**: if user namespaces are unavailable, you can
-  instead bind-mount the host socket
-  (`/var/run/docker.sock:/var/run/docker.sock`) and drop `ENABLE_DOCKER`. Be
-  aware this gives the agent root-equivalent access to the host — use only if
-  you fully trust the workloads.
-
 ## 🔐 Permissions and SSH Setup
 
 To allow the agent to automatically generate and manage SSH keys, the file permissions on your host machine must match the internal user of the container (UID: 1050, GID: 1050).
@@ -136,7 +90,7 @@ sudo useradd -u 1050 -g agent -m agent
 ```
 
 **2. Set the ownership for the project folder:**
-Navigate to the `opencode-web` directory and run:
+Navigate to the `opencode-standalone-web` directory and run:
 ```bash
 sudo chown -R agent:agent .opencode
 ```
@@ -167,9 +121,7 @@ docker ps
 ```
 
 **Updating:**
-The image is built locally from this repository, so updating means pulling
-the new code and rebuilding:
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```

@@ -77,55 +77,6 @@ if [ ! -f "/home/agent/.ssh/id_ed25519" ]; then
     fi
 fi
 
-# Rootless Docker: lets the agent run temporary containers (test environments,
-# docker build, docker compose) inside this container. The daemon runs as the
-# non-root agent user in a user namespace, so it needs no host privileges -
-# only unprivileged user namespaces (see README "Docker inside the container").
-# Opt-in via ENABLE_DOCKER=1; existing setups are unaffected. The socket path
-# is fixed (DOCKER_HOST in the Dockerfile); logs go to /tmp/dockerd.log.
-start_rootless_docker() {
-    mkdir -p /tmp/rootless-docker /home/agent/.local/share/docker
-    chmod 700 /tmp/rootless-docker
-    # Exported inside the background subshell only, so the main shell
-    # environment (and the exec'd command) stay untouched
-    export XDG_RUNTIME_DIR=/tmp/rootless-docker
-    dockerd-rootless.sh > /tmp/dockerd.log 2>&1
-}
-
-if [ "${ENABLE_DOCKER}" = "1" ]; then
-    if command -v dockerd-rootless.sh > /dev/null 2>&1 && \
-       command -v rootlesskit > /dev/null 2>&1 && \
-       command -v newuidmap > /dev/null 2>&1; then
-        if grep -qE "^agent:|^$(id -u):" /etc/subuid && \
-           grep -qE "^agent:|^$(id -u):" /etc/subgid; then
-            if [ ! -e /dev/fuse ]; then
-                echo "WARN: /dev/fuse is not available - the inner Docker falls back"
-                echo "      to the slow 'vfs' storage driver."
-                echo "Fix on the host: uncomment the 'devices' line in docker-compose.yaml"
-            fi
-            start_rootless_docker &
-            # Bounded readiness wait so the agent's first docker call succeeds
-            n=0
-            until docker info > /dev/null 2>&1 || [ "${n}" -ge 20 ]; do
-                n=$((n + 1))
-                sleep 1
-            done
-            if docker info > /dev/null 2>&1; then
-                echo "Rootless Docker is ready (temporary test environments enabled)."
-            else
-                echo "WARN: rootless Docker did not become ready in 20s - see /tmp/dockerd.log:"
-                echo "      docker exec opencode-standalone tail -n 50 /tmp/dockerd.log"
-            fi
-        else
-            echo "WARN: no subordinate UIDs/GIDs for the agent user in /etc/subuid, /etc/subgid."
-            echo "Fix on the host: docker compose up -d --build"
-        fi
-    else
-        echo "WARN: ENABLE_DOCKER=1, but rootless Docker is not installed."
-        echo "Fix on the host: docker compose up -d --build"
-    fi
-fi
-
 # Start code-server (VS Code in the browser) in the background.
 # Skipped when CODE_SERVER_PASSWORD is not set: code-server must not run
 # without authentication, and existing setups should stay unaffected.

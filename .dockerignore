@@ -1,5 +1,4 @@
 .git
 .env
-.opencode
 *.log
 node_modules
