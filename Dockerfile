@@ -62,6 +62,12 @@ RUN mkdir -p /home/agent/.config/opencode /home/agent/.local/share/opencode \
               /home/agent/.local/share/code-server /workspace && \
     chown -R agent:agent /home/agent /workspace
 
+# /tmp/opencode is where OpenCode writes session file uploads
+# (/tmp/opencode/uploads/...). It must exist and be owned by the agent user:
+# if it is missing, a root-owned leftover from an earlier container can
+# block uploads with EACCES.
+RUN mkdir -p /tmp/opencode && chown agent:agent /tmp/opencode
+
 # Copy and setup entrypoint script
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
