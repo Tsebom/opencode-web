@@ -103,5 +103,41 @@ if [ -n "${CODE_SERVER_PASSWORD}" ]; then
     fi
 fi
 
+# Scheduled cleanup of stale session uploads.
+# OpenCode stages file attachments under /tmp/opencode/uploads/<message-id>/
+# and never removes them: the files outlive deleted sessions and nothing
+# prunes the directory (see anomalyco/opencode#64664). Anything untouched
+# for more than a month (30 days) is no longer referenced by an active
+# session and is safe to drop.
+uploads_cleanup() {
+    if [ ! -d /tmp/opencode/uploads ]; then
+        return 0
+    fi
+    # -maxdepth 1: only the per-upload directories, never their contents
+    # -mtime +30: last modified more than 30 days ago
+    local removed
+    removed=$(find /tmp/opencode/uploads -mindepth 1 -maxdepth 1 -mtime +30 \
+        -printf '%f\n' 2>/dev/null | wc -l)
+    if [ "$removed" -gt 0 ]; then
+        echo "$(date '+%F %T') removed $removed stale upload(s)" >&2
+        find /tmp/opencode/uploads -mindepth 1 -maxdepth 1 -mtime +30 \
+            -exec rm -rf -- {} + 2>/dev/null || true
+    fi
+}
+
+uploads_cleanup_loop() {
+    # First pass right away (covers leftovers from before this change), then
+    # once a day at 00:00 local time. Runs in the background: exec of the
+    # main command keeps this child alive, reparented to init.
+    while true; do
+        uploads_cleanup
+        now=$(date +%s)
+        next=$(date -d 'tomorrow 00:00' +%s)
+        sleep $((next - now))
+    done
+}
+
+uploads_cleanup_loop >> /tmp/uploads-cleanup.log 2>&1 &
+
 # Execute the original command passed as arguments
 exec "$@"
